@@ -45,7 +45,7 @@ void MediaProcessor::loadGalleryMedia() {
         // 遍历图片目录
         for (const QString &location : pictureLocations) {
             if (QThread::currentThread()->isInterruptionRequested()) return;
-
+            qDebug() << "open picture location: " << location;
             QDir dir(location);
             for (const QFileInfo &file : dir.entryInfoList({"*.jpg", "*.png", "*.jpeg"}, QDir::Files)) {
                 if (QThread::currentThread()->isInterruptionRequested()) return;

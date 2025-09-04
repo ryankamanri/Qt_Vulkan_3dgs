@@ -4,6 +4,7 @@ import QtQuick.Layouts 1.15
 import QtQml 2.15
 import QtMultimedia
 import MediaProcessor 1.0
+import CustomVulkan 1.0
 
 ApplicationWindow {
     id: mainWindow
@@ -142,248 +143,279 @@ ApplicationWindow {
     ListModel { id: galleryModel }
 
     // 主布局
-    SplitView {
+    SwipeView {
+        id: swipeView
         anchors.fill: parent
-        orientation: Qt.Horizontal
 
-        // 左侧 - 媒体库
-        Rectangle {
-            id: galleryPanel
-            width: 300
-            SplitView.minimumWidth: 200
-            SplitView.maximumWidth: 400
-            color: "#f0f0f0"
-
-            ColumnLayout {
+        Page{
+            title: "Page 1"
+            SplitView {
                 anchors.fill: parent
-                spacing: 10
+                orientation: Qt.Vertical
 
-                Label {
-                    text: "媒体库"
-                    font.bold: true
-                    font.pixelSize: 18
-                    Layout.alignment: Qt.AlignCenter
-                }
+                // 左侧 - 媒体库
+                Rectangle {
+                    id: galleryPanel
+                    width: 300
+                    SplitView.minimumHeight: 200
+                    SplitView.maximumHeight: 400
+                    color: "#f0f0f0"
 
-                Button {
-                    text: "刷新相册"
-                    Layout.fillWidth: true
-                    onClicked: {
-                        var media = MediaProcessorInstance.getGalleryMedia();
-                        galleryModel.clear();
-                        for (var i = 0; i < media.length; i++) {
-                            galleryModel.append({"mediaUrl": media[i]});
+                    ColumnLayout {
+                        anchors.fill: parent
+                        spacing: 10
+
+                        Label {
+                            text: "媒体库"
+                            font.bold: true
+                            font.pixelSize: 18
+                            Layout.alignment: Qt.AlignCenter
+                        }
+
+                        Button {
+                            text: "刷新相册"
+                            Layout.fillWidth: true
+                            onClicked: {
+                                var media = MediaProcessorInstance.getGalleryMedia();
+                                galleryModel.clear();
+                                for (var i = 0; i < media.length; i++) {
+                                    galleryModel.append({"mediaUrl": media[i]});
+                                }
+                            }
+                        }
+
+                        ScrollView {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            GridView {
+                                id: galleryView
+                                model: galleryModel
+                                cellWidth: 100
+                                cellHeight: 100
+
+                                delegate: Item {
+                                    width: 90
+                                    height: 90
+
+                                    Image {
+                                        anchors.fill: parent
+                                        anchors.margins: 5
+                                        source: decodeURIComponent(model.mediaUrl)
+                                        fillMode: Image.PreserveAspectCrop
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            onClicked: {
+                                                currentMedia = model.mediaUrl.toString();
+                                                console.log("currentMedia = " + currentMedia)
+                                                isImage = model.mediaUrl.toString().toLowerCase().match(/\.(jpg|jpeg|png|gif)$/);
+                                                if (isImage) {
+                                                    imagePreview.source = decodeURIComponent(model.mediaUrl);
+                                                } else {
+                                                    videoPlayer.source = decodeURIComponent(model.mediaUrl);
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: !isImage
+                                        width: 30
+                                        height: 30
+                                        radius: 15
+                                        color: "#80000000"
+                                        anchors.centerIn: parent
+
+                                        Image {
+                                            source: "qrc:/resources/play.jpg"
+                                            anchors.centerIn: parent
+                                            width: 20
+                                            height: 20
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
 
-                ScrollView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
+                // 右侧 - 预览和编辑区
+                Rectangle {
+                    id: previewPanel
+                    SplitView.fillHeight: true
+                    color: "#333"
 
-                    GridView {
-                        id: galleryView
-                        model: galleryModel
-                        cellWidth: 100
-                        cellHeight: 100
+                    StackLayout {
+                        id: previewStack
+                        anchors.fill: parent
+                        currentIndex: isImage ? 0 : 1
 
-                        delegate: Item {
-                            width: 90
-                            height: 90
-
-                            Image {
+                        // 图片预览和编辑
+                        Item {
+                            ColumnLayout {
                                 anchors.fill: parent
-                                anchors.margins: 5
-                                source: decodeURIComponent(model.mediaUrl)
-                                fillMode: Image.PreserveAspectCrop
+                                spacing: 10
 
-                                MouseArea {
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        currentMedia = model.mediaUrl.toString();
-                                        console.log("currentMedia = " + currentMedia)
-                                        isImage = model.mediaUrl.toString().toLowerCase().match(/\.(jpg|jpeg|png|gif)$/);
-                                        if (isImage) {
-                                            imagePreview.source = decodeURIComponent(model.mediaUrl);
+                                Image {
+                                    id: imagePreview
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    fillMode: Image.PreserveAspectFit
+                                    cache: false
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.margins: 10
+
+                                    Button {
+                                        text: "原图"
+                                        onClicked: {
+                                            imagePreview.source = decodeURIComponent(currentMedia);
+                                        }
+                                    }
+
+                                    Button {
+                                        text: "灰度"
+                                        onClicked: {
+                                            MediaProcessorInstance.applyFilter(currentMedia, "grayscale");
+                                        }
+                                    }
+
+                                    Button {
+                                        text: "复古"
+                                        onClicked: {
+                                            MediaProcessorInstance.applyFilter(currentMedia, "sepia");
+                                        }
+                                    }
+
+                                    Button {
+                                        text: "模糊"
+                                        onClicked: {
+                                            MediaProcessorInstance.applyFilter(currentMedia, "blur");
+                                        }
+                                    }
+
+                                    Button {
+                                        text: "保存"
+                                        highlighted: true
+                                        onClicked: {
+                                            MediaProcessorInstance.saveProcessedImage(currentMedia, processedImage);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 视频预览和编辑
+                        Item {
+                            ColumnLayout {
+                                anchors.fill: parent
+                                spacing: 10
+
+                                VideoOutput {
+                                    id: videoOutput
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    // source: videoPlayer
+                                }
+
+                                Image {
+                                    id: videoPreviewFrame
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    fillMode: Image.PreserveAspectFit
+                                    visible: false
+                                }
+
+                                Slider {
+                                    id: videoSlider
+                                    Layout.fillWidth: true
+                                    Layout.margins: 10
+                                    from: 0
+                                    to: 100
+                                    value: 0
+
+                                    onValueChanged: {
+                                        if (pressed) {
+                                            MediaProcessorInstance.extractVideoFrame(currentMedia, value);
+                                            videoPreviewFrame.visible = true;
                                         } else {
-                                            videoPlayer.source = decodeURIComponent(model.mediaUrl);
+                                            videoPreviewFrame.visible = false;
+                                        }
+                                    }
+                                }
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.margins: 10
+
+                                    Button {
+                                        text: videoPlayer.playbackState === MediaPlayer.PlayingState ? "暂停" : "播放"
+                                        onClicked: {
+                                            if (videoPlayer.playbackState === MediaPlayer.PlayingState) {
+                                                videoPlayer.pause();
+                                            } else {
+                                                videoPlayer.play();
+                                            }
+                                        }
+                                    }
+
+                                    Button {
+                                        text: "截图"
+                                        onClicked: {
+                                            MediaProcessorInstance.extractVideoFrame(currentMedia, videoSlider.value);
+                                            videoPreviewFrame.visible = true;
                                         }
                                     }
                                 }
                             }
 
-                            Rectangle {
-                                visible: !isImage
-                                width: 30
-                                height: 30
-                                radius: 15
-                                color: "#80000000"
-                                anchors.centerIn: parent
+                            MediaPlayer {
+                                id: videoPlayer
+                                audioOutput: AudioOutput {}
+                                videoOutput: videoOutput
 
-                                Image {
-                                    source: "qrc:/resources/play.jpg"
-                                    anchors.centerIn: parent
-                                    width: 20
-                                    height: 20
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 右侧 - 预览和编辑区
-        Rectangle {
-            id: previewPanel
-            SplitView.fillWidth: true
-            color: "#333"
-
-            StackLayout {
-                id: previewStack
-                anchors.fill: parent
-                currentIndex: isImage ? 0 : 1
-
-                // 图片预览和编辑
-                Item {
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 10
-
-                        Image {
-                            id: imagePreview
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            fillMode: Image.PreserveAspectFit
-                            cache: false
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.margins: 10
-
-                            Button {
-                                text: "原图"
-                                onClicked: {
-                                    imagePreview.source = decodeURIComponent(currentMedia);
-                                }
-                            }
-
-                            Button {
-                                text: "灰度"
-                                onClicked: {
-                                    MediaProcessorInstance.applyFilter(currentMedia, "grayscale");
-                                }
-                            }
-
-                            Button {
-                                text: "复古"
-                                onClicked: {
-                                    MediaProcessorInstance.applyFilter(currentMedia, "sepia");
-                                }
-                            }
-
-                            Button {
-                                text: "模糊"
-                                onClicked: {
-                                    MediaProcessorInstance.applyFilter(currentMedia, "blur");
-                                }
-                            }
-
-                            Button {
-                                text: "保存"
-                                highlighted: true
-                                onClicked: {
-                                    MediaProcessorInstance.saveProcessedImage(currentMedia, processedImage);
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // 视频预览和编辑
-                Item {
-                    ColumnLayout {
-                        anchors.fill: parent
-                        spacing: 10
-
-                        VideoOutput {
-                            id: videoOutput
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            // source: videoPlayer
-                        }
-
-                        Image {
-                            id: videoPreviewFrame
-                            Layout.fillWidth: true
-                            Layout.fillHeight: true
-                            fillMode: Image.PreserveAspectFit
-                            visible: false
-                        }
-
-                        Slider {
-                            id: videoSlider
-                            Layout.fillWidth: true
-                            Layout.margins: 10
-                            from: 0
-                            to: 100
-                            value: 0
-
-                            onValueChanged: {
-                                if (pressed) {
-                                    MediaProcessorInstance.extractVideoFrame(currentMedia, value);
-                                    videoPreviewFrame.visible = true;
-                                } else {
-                                    videoPreviewFrame.visible = false;
-                                }
-                            }
-                        }
-
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.margins: 10
-
-                            Button {
-                                text: videoPlayer.playbackState === MediaPlayer.PlayingState ? "暂停" : "播放"
-                                onClicked: {
-                                    if (videoPlayer.playbackState === MediaPlayer.PlayingState) {
-                                        videoPlayer.pause();
-                                    } else {
-                                        videoPlayer.play();
+                                onPositionChanged: {
+                                    if (!videoSlider.pressed) {
+                                        videoSlider.value = (position / duration) * 100;
                                     }
                                 }
-                            }
 
-                            Button {
-                                text: "截图"
-                                onClicked: {
-                                    MediaProcessorInstance.extractVideoFrame(currentMedia, videoSlider.value);
-                                    videoPreviewFrame.visible = true;
+                                onDurationChanged: {
+                                    videoSlider.to = duration > 0 ? 100 : 0;
                                 }
                             }
                         }
                     }
-
-                    MediaPlayer {
-                        id: videoPlayer
-                        audioOutput: AudioOutput {}
-                        videoOutput: videoOutput
-
-                        onPositionChanged: {
-                            if (!videoSlider.pressed) {
-                                videoSlider.value = (position / duration) * 100;
-                            }
-                        }
-
-                        onDurationChanged: {
-                            videoSlider.to = duration > 0 ? 100 : 0;
-                        }
-                    }
                 }
             }
-        }
+        } // page 1
+
+        Page {
+            title: "Page 2"
+
+            VulkanItem {
+                anchors.fill: parent
+            }
+
+            Label {
+                text: "This is Vulkan page\n->swipe right to return"
+                anchors.centerIn: parent
+                color: "black"
+                font.pixelSize: 20
+            }
+        } // page 2
+    } // swipelayout
+
+    PageIndicator {
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizentalCenter
+        count: swipeView.count
+        currentIndex: swipeView.currentIndex
     }
+
 
     Component.onCompleted: {
         MediaProcessorInstance.loadGalleryMedia();
